@@ -14,10 +14,8 @@ const Sessions = () => {
   const isAdmin = userProfile?.role === 'admin';
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
-  
   const [currentWeekDate, setCurrentWeekDate] = useState(new Date());
   const weekStart = getWeekStart(currentWeekDate);
-  
   const [classFilter, setClassFilter] = useState('All');
   const [subjectFilter, setSubjectFilter] = useState('All');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -25,11 +23,7 @@ const Sessions = () => {
   const fetchSessions = async () => {
     setLoading(true);
     try {
-      let q = query(
-        collection(db, 'sessions'),
-        where('weekStart', '==', weekStart),
-        orderBy('date', 'desc')
-      );
+      const q = query(collection(db, 'sessions'), where('weekStart', '==', weekStart), orderBy('date', 'desc'));
       const snapshot = await getDocs(q);
       setSessions(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
     } catch (error) {
@@ -40,9 +34,7 @@ const Sessions = () => {
     }
   };
 
-  useEffect(() => {
-    fetchSessions();
-  }, [weekStart]);
+  useEffect(() => { fetchSessions(); }, [weekStart]);
 
   const handleDelete = async (id) => {
     if (window.confirm('Are you sure you want to delete this session?')) {
@@ -63,56 +55,47 @@ const Sessions = () => {
     return true;
   });
 
-  const nextWeek = () => setCurrentWeekDate(d => addDays(d, 7));
-  const prevWeek = () => setCurrentWeekDate(d => subDays(d, 7));
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-gray-900">Sessions</h1>
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 font-medium text-sm transition-colors"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Mark Session Taken
+        <div>
+          <h1 className="page-header flex items-center gap-2">
+            <Calendar className="w-6 h-6 text-indigo-600" />
+            Sessions
+          </h1>
+          <p className="page-subheader">{filteredSessions.length} sessions this week</p>
+        </div>
+        <button onClick={() => setIsAddModalOpen(true)} className="btn-primary flex items-center">
+          <Plus className="w-4 h-4 mr-2" /> Mark Session Taken
         </button>
       </div>
 
-      <div className="card p-4">
-        <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
-          <div className="flex items-center space-x-4 bg-gray-50 rounded-lg p-2 border border-gray-200">
-            <button onClick={prevWeek} className="p-1 text-gray-500 hover:text-indigo-600 rounded-md hover:bg-indigo-50">
+      <div className="card p-5">
+        {/* Week Navigator + Filters */}
+        <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-5">
+          <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
+            <button onClick={() => setCurrentWeekDate(d => subDays(d, 7))} className="p-1 text-gray-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors">
               <ChevronLeft className="w-5 h-5" />
             </button>
-            <span className="font-medium text-gray-900 min-w-[140px] text-center">
-              Week of {format(new Date(weekStart), 'MMM d, yyyy')}
-            </span>
-            <button onClick={nextWeek} className="p-1 text-gray-500 hover:text-indigo-600 rounded-md hover:bg-indigo-50">
+            <div className="flex items-center gap-2 px-2">
+              <Calendar className="w-4 h-4 text-indigo-500" />
+              <span className="font-semibold text-gray-900 text-sm min-w-[140px] text-center">
+                Week of {format(new Date(weekStart), 'MMM d, yyyy')}
+              </span>
+            </div>
+            <button onClick={() => setCurrentWeekDate(d => addDays(d, 7))} className="p-1 text-gray-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors">
               <ChevronRight className="w-5 h-5" />
             </button>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
-            <select
-              className="px-4 py-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-              value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
-            >
+            <select className="input-field sm:w-40" value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
               <option value="All">All Classes</option>
-              {['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'].map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
+              {['Class 6','Class 7','Class 8','Class 9','Class 10'].map(c => <option key={c} value={c}>{c}</option>)}
             </select>
-            <select
-              className="px-4 py-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-              value={subjectFilter}
-              onChange={(e) => setSubjectFilter(e.target.value)}
-            >
+            <select className="input-field sm:w-40" value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)}>
               <option value="All">All Subjects</option>
-              {['Mathematics', 'Science', 'English'].map(s => (
-                <option key={s} value={s}>{s}</option>
-              ))}
+              {['Mathematics','Science','English'].map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
         </div>
@@ -120,37 +103,53 @@ const Sessions = () => {
         {loading ? (
           <LoadingSpinner />
         ) : filteredSessions.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">
-            <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-            <p>No sessions recorded for this week with selected filters.</p>
+          <div className="text-center py-16">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Calendar className="w-8 h-8 text-gray-400" />
+            </div>
+            <h3 className="text-sm font-semibold text-gray-900 mb-1">No sessions found</h3>
+            <p className="text-sm text-gray-500">No sessions recorded for this week with the selected filters.</p>
+            <button onClick={() => setIsAddModalOpen(true)} className="btn-primary mt-4 inline-flex items-center">
+              <Plus className="w-4 h-4 mr-2" /> Mark Session Taken
+            </button>
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Teacher</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Subject</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notes</th>
-                    {isAdmin && <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>}
+              <table className="min-w-full">
+                <thead>
+                  <tr className="border-b border-gray-200">
+                    <th className="table-header">Date</th>
+                    <th className="table-header">Class</th>
+                    <th className="table-header">Teacher</th>
+                    <th className="table-header">Subject</th>
+                    <th className="table-header hidden md:table-cell">Notes</th>
+                    {isAdmin && <th className="table-header text-right">Actions</th>}
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {filteredSessions.map((session) => (
-                    <tr key={session.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                <tbody className="divide-y divide-gray-100">
+                  {filteredSessions.map((session, idx) => (
+                    <tr key={session.id} className={`hover:bg-indigo-50/30 transition-colors ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}`}>
+                      <td className="table-cell text-gray-500">
                         {session.date ? format(session.date.toDate(), 'MMM d, yyyy') : '-'}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-indigo-600">{session.classId}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{session.teacherName}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{session.subject}</td>
-                      <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate" title={session.notes}>{session.notes || '-'}</td>
+                      <td className="table-cell">
+                        <span className="badge bg-indigo-100 text-indigo-700">{session.classId}</span>
+                      </td>
+                      <td className="table-cell font-medium text-gray-900">{session.teacherName}</td>
+                      <td className="table-cell">
+                        <span className="badge bg-green-100 text-green-700">{session.subject}</span>
+                      </td>
+                      <td className="table-cell hidden md:table-cell text-gray-500 max-w-xs truncate" title={session.notes}>
+                        {session.notes || <span className="text-gray-300">—</span>}
+                      </td>
                       {isAdmin && (
-                        <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                          <button onClick={() => handleDelete(session.id)} className="text-red-600 hover:text-red-900">
+                        <td className="table-cell text-right">
+                          <button
+                            onClick={() => handleDelete(session.id)}
+                            className="inline-flex items-center px-2.5 py-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                            title="Delete session"
+                          >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </td>
@@ -160,18 +159,14 @@ const Sessions = () => {
                 </tbody>
               </table>
             </div>
-            <div className="mt-4 pt-4 border-t border-gray-200 text-sm text-gray-500 text-right">
-              Total sessions shown: <span className="font-semibold text-gray-900">{filteredSessions.length}</span>
+            <div className="mt-4 pt-4 border-t border-gray-100 text-sm text-gray-500 flex justify-between items-center">
+              <span>Showing <span className="font-semibold text-gray-900">{filteredSessions.length}</span> sessions</span>
             </div>
           </>
         )}
       </div>
 
-      <AddSessionModal 
-        isOpen={isAddModalOpen} 
-        onClose={() => setIsAddModalOpen(false)} 
-        onSessionAdded={fetchSessions} 
-      />
+      <AddSessionModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onSessionAdded={fetchSessions} />
     </div>
   );
 };

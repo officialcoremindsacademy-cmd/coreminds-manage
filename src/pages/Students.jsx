@@ -5,7 +5,7 @@ import useAuth from '../hooks/useAuth';
 import LoadingSpinner from '../components/LoadingSpinner';
 import AddStudentModal from '../components/AddStudentModal';
 import { Link } from 'react-router-dom';
-import { Search, Plus, Eye, Users } from 'lucide-react';
+import { Search, Plus, Eye, Users, GraduationCap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 
@@ -23,8 +23,7 @@ const Students = () => {
     try {
       const q = query(collection(db, 'students'), orderBy('name'));
       const snapshot = await getDocs(q);
-      const studentData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setStudents(studentData);
+      setStudents(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     } catch (error) {
       console.error(error);
       toast.error('Failed to fetch students.');
@@ -33,63 +32,42 @@ const Students = () => {
     }
   };
 
-  useEffect(() => {
-    fetchStudents();
-  }, []);
+  useEffect(() => { fetchStudents(); }, []);
 
   const filteredStudents = students.filter(student => {
-    // Teacher view: only assigned class (if assignedClass exists)
-    if (!isAdmin && userProfile?.assignedClass && student.class !== userProfile.assignedClass) {
-      return false;
-    }
-    // Search by name
-    if (searchQuery && !student.name.toLowerCase().includes(searchQuery.toLowerCase())) {
-      return false;
-    }
-    // Filter by class
-    if (classFilter !== 'All' && student.class !== classFilter) {
-      return false;
-    }
+    if (!isAdmin && userProfile?.assignedClass && student.class !== userProfile.assignedClass) return false;
+    if (searchQuery && !student.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+    if (classFilter !== 'All' && student.class !== classFilter) return false;
     return true;
   });
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-gray-900">Students</h1>
+        <div>
+          <h1 className="page-header flex items-center gap-2">
+            <Users className="w-6 h-6 text-indigo-600" />
+            Students
+          </h1>
+          <p className="page-subheader">{filteredStudents.length} students total</p>
+        </div>
         {isAdmin && (
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 font-medium text-sm transition-colors"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Add Student
+          <button onClick={() => setIsAddModalOpen(true)} className="btn-primary flex items-center">
+            <Plus className="w-4 h-4 mr-2" /> Add Student
           </button>
         )}
       </div>
 
-      <div className="card p-4">
-        <div className="flex flex-col sm:flex-row gap-4 mb-6">
+      <div className="card p-5">
+        <div className="flex flex-col sm:flex-row gap-3 mb-5">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search by name..."
-              className="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input type="text" placeholder="Search students..." className="input-field pl-9" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
           </div>
           {(isAdmin || !userProfile?.assignedClass) && (
-            <select
-              className="px-4 py-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-              value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
-            >
+            <select className="input-field sm:w-44" value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
               <option value="All">All Classes</option>
-              {['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'].map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
+              {['Class 6','Class 7','Class 8','Class 9','Class 10'].map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           )}
         </div>
@@ -97,37 +75,50 @@ const Students = () => {
         {loading ? (
           <LoadingSpinner />
         ) : filteredStudents.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">
-            <Users className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-            <p>No students found.</p>
+          <div className="text-center py-16">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <GraduationCap className="w-8 h-8 text-gray-400" />
+            </div>
+            <h3 className="text-sm font-semibold text-gray-900 mb-1">No students found</h3>
+            <p className="text-sm text-gray-500">{searchQuery ? 'Try a different search term.' : 'Add your first student to get started.'}</p>
+            {isAdmin && !searchQuery && (
+              <button onClick={() => setIsAddModalOpen(true)} className="btn-primary mt-4 inline-flex items-center">
+                <Plus className="w-4 h-4 mr-2" /> Add Student
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Joining Date</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Monthly Fee</th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+            <table className="min-w-full">
+              <thead>
+                <tr className="border-b border-gray-200">
+                  <th className="table-header">Student Name</th>
+                  <th className="table-header">Class</th>
+                  <th className="table-header hidden sm:table-cell">Joining Date</th>
+                  <th className="table-header hidden md:table-cell">Monthly Fee</th>
+                  <th className="table-header text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {filteredStudents.map((student) => (
-                  <tr key={student.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="font-medium text-gray-900">{student.name}</div>
-                      {!student.isActive && <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 mt-1">Inactive</span>}
+              <tbody className="divide-y divide-gray-100">
+                {filteredStudents.map((student, idx) => (
+                  <tr key={student.id} className={`hover:bg-indigo-50/30 transition-colors ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}`}>
+                    <td className="table-cell">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold text-xs flex-shrink-0">
+                          {student.name?.charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                          <p className="font-medium text-gray-900">{student.name}</p>
+                          {!student.isActive && <span className="badge bg-red-100 text-red-700">Inactive</span>}
+                        </div>
+                      </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{student.class}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {student.joiningDate ? format(student.joiningDate.toDate(), 'MMM d, yyyy') : '-'}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{student.monthlyFee}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      <Link to={`/students/${student.id}`} className="text-indigo-600 hover:text-indigo-900 inline-flex items-center">
-                        <Eye className="w-4 h-4 mr-1" /> View
+                    <td className="table-cell"><span className="badge bg-indigo-100 text-indigo-700">{student.class}</span></td>
+                    <td className="table-cell hidden sm:table-cell text-gray-500">{student.joiningDate ? format(student.joiningDate.toDate(), 'MMM d, yyyy') : '-'}</td>
+                    <td className="table-cell hidden md:table-cell font-medium text-gray-900">₹{student.monthlyFee?.toLocaleString()}</td>
+                    <td className="table-cell text-right">
+                      <Link to={`/students/${student.id}`} className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-lg text-xs font-medium transition-colors">
+                        <Eye className="w-3.5 h-3.5" /> View
                       </Link>
                     </td>
                   </tr>
@@ -138,11 +129,7 @@ const Students = () => {
         )}
       </div>
 
-      <AddStudentModal 
-        isOpen={isAddModalOpen} 
-        onClose={() => setIsAddModalOpen(false)} 
-        onStudentAdded={fetchStudents} 
-      />
+      <AddStudentModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onStudentAdded={fetchStudents} />
     </div>
   );
 };

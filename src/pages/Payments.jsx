@@ -3,9 +3,34 @@ import { collection, query, where, getDocs, writeBatch, doc } from 'firebase/fir
 import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import toast from 'react-hot-toast';
-import { Calendar, DollarSign, AlertCircle, RefreshCw, Edit2 } from 'lucide-react';
+import { Calendar, DollarSign, AlertCircle, RefreshCw, Edit2, CreditCard } from 'lucide-react';
 import LoadingSpinner from '../components/LoadingSpinner';
 import AddPaymentModal from '../components/AddPaymentModal';
+
+const months = [
+  { value: 1, label: 'January' }, { value: 2, label: 'February' },
+  { value: 3, label: 'March' }, { value: 4, label: 'April' },
+  { value: 5, label: 'May' }, { value: 6, label: 'June' },
+  { value: 7, label: 'July' }, { value: 8, label: 'August' },
+  { value: 9, label: 'September' }, { value: 10, label: 'October' },
+  { value: 11, label: 'November' }, { value: 12, label: 'December' }
+];
+
+const StatusBadge = ({ status }) => {
+  const styles = {
+    paid: 'bg-green-100 text-green-700 border border-green-200',
+    partial: 'bg-yellow-100 text-yellow-700 border border-yellow-200',
+    unpaid: 'bg-red-100 text-red-700 border border-red-200',
+  };
+  return (
+    <span className={`badge ${styles[status] || 'bg-gray-100 text-gray-600'}`}>
+      {status === 'paid' && '✓ '}
+      {status === 'partial' && '◑ '}
+      {status === 'unpaid' && '✗ '}
+      {status?.charAt(0).toUpperCase() + status?.slice(1)}
+    </span>
+  );
+};
 
 const Payments = () => {
   const [loading, setLoading] = useState(false);
@@ -16,15 +41,6 @@ const Payments = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState(null);
 
-  const months = [
-    { value: 1, label: 'January' }, { value: 2, label: 'February' },
-    { value: 3, label: 'March' }, { value: 4, label: 'April' },
-    { value: 5, label: 'May' }, { value: 6, label: 'June' },
-    { value: 7, label: 'July' }, { value: 8, label: 'August' },
-    { value: 9, label: 'September' }, { value: 10, label: 'October' },
-    { value: 11, label: 'November' }, { value: 12, label: 'December' }
-  ];
-
   const fetchPayments = async () => {
     setLoading(true);
     try {
@@ -34,8 +50,7 @@ const Payments = () => {
         where('year', '==', selectedYear)
       );
       const snapshot = await getDocs(q);
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setPayments(data);
+      setPayments(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     } catch (error) {
       console.error(error);
       toast.error('Failed to load payments.');
@@ -44,50 +59,44 @@ const Payments = () => {
     }
   };
 
-  useEffect(() => {
-    fetchPayments();
-  }, [selectedMonth, selectedYear]);
+  useEffect(() => { fetchPayments(); }, [selectedMonth, selectedYear]);
 
   const handleGenerateRecords = async () => {
     setGenerating(true);
     try {
-      const studentsQuery = query(collection(db, 'students'), where('isActive', '==', true));
-      const studentsSnapshot = await getDocs(studentsQuery);
-      
-      const existingPaymentsQuery = query(
+      const studentsSnapshot = await getDocs(query(collection(db, 'students'), where('isActive', '==', true)));
+      const existingSnap = await getDocs(query(
         collection(db, 'payments'),
         where('month', '==', selectedMonth),
         where('year', '==', selectedYear)
-      );
-      const existingPaymentsSnapshot = await getDocs(existingPaymentsQuery);
-      const existingStudentIds = new Set(existingPaymentsSnapshot.docs.map(doc => doc.data().studentId));
-
+      ));
+      const existingIds = new Set(existingSnap.docs.map(doc => doc.data().studentId));
       const batch = writeBatch(db);
-      let newRecordsCount = 0;
+      let count = 0;
 
       studentsSnapshot.forEach((studentDoc) => {
-        if (!existingStudentIds.has(studentDoc.id)) {
-          const studentData = studentDoc.data();
-          const newPaymentRef = doc(collection(db, 'payments'));
-          batch.set(newPaymentRef, {
+        if (!existingIds.has(studentDoc.id)) {
+          const data = studentDoc.data();
+          const ref = doc(collection(db, 'payments'));
+          batch.set(ref, {
             studentId: studentDoc.id,
-            studentName: studentData.name,
-            class: studentData.class,
+            studentName: data.name,
+            class: data.class,
             month: selectedMonth,
             year: selectedYear,
-            amountDue: Number(studentData.monthlyFee) || 0,
+            amountDue: Number(data.monthlyFee) || 0,
             amountPaid: 0,
             status: 'unpaid',
             paidOn: null,
             createdAt: new Date()
           });
-          newRecordsCount++;
+          count++;
         }
       });
 
-      if (newRecordsCount > 0) {
+      if (count > 0) {
         await batch.commit();
-        toast.success(`Successfully generated ${newRecordsCount} payment records.`);
+        toast.success(`Generated ${count} payment records.`);
         fetchPayments();
       } else {
         toast.success('All records for this month already exist.');
@@ -100,153 +109,143 @@ const Payments = () => {
     }
   };
 
-  const openEditModal = (payment) => {
-    setSelectedPayment(payment);
-    setIsModalOpen(true);
+  const getRowBg = (status) => {
+    if (status === 'paid') return 'bg-green-50/40';
+    if (status === 'partial') return 'bg-yellow-50/40';
+    if (status === 'unpaid') return 'bg-red-50/30';
+    return 'bg-white';
   };
 
-  const getRowColorClass = (status) => {
-    switch (status) {
-      case 'paid': return 'bg-green-50';
-      case 'partial': return 'bg-yellow-50';
-      case 'unpaid': return 'bg-red-50';
-      default: return '';
-    }
-  };
+  const summary = payments.reduce(
+    (acc, p) => {
+      acc.expected += Number(p.amountDue);
+      acc.collected += Number(p.amountPaid);
+      acc.outstanding += Math.max(0, Number(p.amountDue) - Number(p.amountPaid));
+      return acc;
+    },
+    { expected: 0, collected: 0, outstanding: 0 }
+  );
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'paid': return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">Paid</span>;
-      case 'partial': return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">Partial</span>;
-      case 'unpaid': return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">Unpaid</span>;
-      default: return status;
-    }
-  };
-
-  const summary = payments.reduce((acc, curr) => {
-    acc.expected += Number(curr.amountDue);
-    acc.collected += Number(curr.amountPaid);
-    acc.outstanding += Math.max(0, Number(curr.amountDue) - Number(curr.amountPaid));
-    return acc;
-  }, { expected: 0, collected: 0, outstanding: 0 });
+  const selectedMonthLabel = months.find(m => m.value === selectedMonth)?.label;
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
-        
-        <div className="flex items-center gap-2">
-          <select 
-            value={selectedMonth} 
+        <div>
+          <h1 className="page-header flex items-center gap-2">
+            <CreditCard className="w-6 h-6 text-indigo-600" />
+            Payments
+          </h1>
+          <p className="page-subheader">{selectedMonthLabel} {selectedYear} — {payments.length} records</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedMonth}
             onChange={(e) => setSelectedMonth(Number(e.target.value))}
-            className="rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            className="input-field w-auto"
           >
-            {months.map(m => (
-              <option key={m.value} value={m.value}>{m.label}</option>
-            ))}
+            {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
-          <input 
-            type="number" 
+          <input
+            type="number"
             value={selectedYear}
             onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 w-24"
+            className="input-field w-24"
           />
           <button
             onClick={handleGenerateRecords}
             disabled={generating}
-            className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+            className="btn-primary flex items-center disabled:opacity-60"
           >
-            {generating ? <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-            Generate Records
+            <RefreshCw className={`h-4 w-4 mr-2 ${generating ? 'animate-spin' : ''}`} />
+            {generating ? 'Generating...' : 'Generate Records'}
           </button>
         </div>
       </div>
 
+      {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-        <div className="bg-white overflow-hidden shadow-sm rounded-lg border border-gray-200">
-          <div className="p-5 flex items-center">
-            <div className="flex-shrink-0 bg-indigo-100 rounded-md p-3">
-              <Calendar className="h-6 w-6 text-indigo-600" />
-            </div>
-            <div className="ml-5 w-0 flex-1">
-              <dl>
-                <dt className="text-sm font-medium text-gray-500 truncate">Total Expected</dt>
-                <dd className="text-lg font-semibold text-gray-900">₹{summary.expected}</dd>
-              </dl>
-            </div>
+        <div className="card p-5 flex items-center gap-4 border-l-4 border-indigo-500">
+          <div className="bg-indigo-100 rounded-xl p-3 flex-shrink-0">
+            <Calendar className="h-6 w-6 text-indigo-600" />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-gray-500">Total Expected</p>
+            <p className="text-2xl font-bold text-gray-900">₹{summary.expected.toLocaleString()}</p>
           </div>
         </div>
-        <div className="bg-white overflow-hidden shadow-sm rounded-lg border border-gray-200">
-          <div className="p-5 flex items-center">
-            <div className="flex-shrink-0 bg-green-100 rounded-md p-3">
-              <DollarSign className="h-6 w-6 text-green-600" />
-            </div>
-            <div className="ml-5 w-0 flex-1">
-              <dl>
-                <dt className="text-sm font-medium text-gray-500 truncate">Total Collected</dt>
-                <dd className="text-lg font-semibold text-gray-900">₹{summary.collected}</dd>
-              </dl>
-            </div>
+        <div className="card p-5 flex items-center gap-4 border-l-4 border-green-500">
+          <div className="bg-green-100 rounded-xl p-3 flex-shrink-0">
+            <DollarSign className="h-6 w-6 text-green-600" />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-gray-500">Total Collected</p>
+            <p className="text-2xl font-bold text-gray-900">₹{summary.collected.toLocaleString()}</p>
           </div>
         </div>
-        <div className="bg-white overflow-hidden shadow-sm rounded-lg border border-gray-200">
-          <div className="p-5 flex items-center">
-            <div className="flex-shrink-0 bg-red-100 rounded-md p-3">
-              <AlertCircle className="h-6 w-6 text-red-600" />
-            </div>
-            <div className="ml-5 w-0 flex-1">
-              <dl>
-                <dt className="text-sm font-medium text-gray-500 truncate">Outstanding</dt>
-                <dd className="text-lg font-semibold text-gray-900">₹{summary.outstanding}</dd>
-              </dl>
-            </div>
+        <div className="card p-5 flex items-center gap-4 border-l-4 border-red-500">
+          <div className="bg-red-100 rounded-xl p-3 flex-shrink-0">
+            <AlertCircle className="h-6 w-6 text-red-600" />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-gray-500">Outstanding</p>
+            <p className="text-2xl font-bold text-gray-900">₹{summary.outstanding.toLocaleString()}</p>
           </div>
         </div>
       </div>
 
-      <div className="bg-white shadow-sm rounded-lg border border-gray-200 overflow-hidden">
+      {/* Table */}
+      <div className="card overflow-hidden">
         {loading ? (
           <div className="p-10"><LoadingSpinner /></div>
         ) : payments.length === 0 ? (
-          <div className="text-center py-12">
-            <DollarSign className="mx-auto h-12 w-12 text-gray-400" />
-            <h3 className="mt-2 text-sm font-medium text-gray-900">No payment records</h3>
-            <p className="mt-1 text-sm text-gray-500">
-              Click 'Generate Records' to create payment records for active students this month.
-            </p>
+          <div className="text-center py-16">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <DollarSign className="w-8 h-8 text-gray-400" />
+            </div>
+            <h3 className="text-sm font-semibold text-gray-900 mb-1">No payment records</h3>
+            <p className="text-sm text-gray-500 mb-4">Click 'Generate Records' to create payment records for active students.</p>
+            <button onClick={handleGenerateRecords} disabled={generating} className="btn-primary inline-flex items-center disabled:opacity-60">
+              <RefreshCw className={`h-4 w-4 mr-2 ${generating ? 'animate-spin' : ''}`} />
+              Generate Records
+            </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Student Name</th>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class</th>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount Due</th>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount Paid</th>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Paid On</th>
-                  <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+            <table className="min-w-full">
+              <thead>
+                <tr className="border-b border-gray-200">
+                  <th className="table-header">Student</th>
+                  <th className="table-header">Class</th>
+                  <th className="table-header">Amount Due</th>
+                  <th className="table-header">Amount Paid</th>
+                  <th className="table-header">Status</th>
+                  <th className="table-header hidden sm:table-cell">Paid On</th>
+                  <th className="table-header text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
+              <tbody className="divide-y divide-gray-100">
                 {payments.map((payment) => (
-                  <tr key={payment.id} className={getRowColorClass(payment.status)}>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{payment.studentName}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{payment.class}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">₹{payment.amountDue}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">₹{payment.amountPaid}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(payment.status)}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {payment.paidOn ? new Date(payment.paidOn.seconds * 1000).toLocaleDateString() : '-'}
+                  <tr key={payment.id} className={`${getRowBg(payment.status)} hover:brightness-95 transition-all`}>
+                    <td className="table-cell font-medium text-gray-900">{payment.studentName}</td>
+                    <td className="table-cell">
+                      <span className="badge bg-indigo-100 text-indigo-700">{payment.class}</span>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <td className="table-cell text-gray-900 font-medium">₹{Number(payment.amountDue).toLocaleString()}</td>
+                    <td className="table-cell text-gray-900 font-medium">₹{Number(payment.amountPaid).toLocaleString()}</td>
+                    <td className="table-cell"><StatusBadge status={payment.status} /></td>
+                    <td className="table-cell hidden sm:table-cell text-gray-500">
+                      {payment.paidOn ? new Date(payment.paidOn.seconds * 1000).toLocaleDateString('en-IN') : <span className="text-gray-300">—</span>}
+                    </td>
+                    <td className="table-cell text-right">
                       <button
-                        onClick={() => openEditModal(payment)}
-                        className="text-indigo-600 hover:text-indigo-900 p-1"
+                        onClick={() => { setSelectedPayment(payment); setIsModalOpen(true); }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-lg text-xs font-medium transition-colors"
                         title="Edit Payment"
                       >
-                        <Edit2 className="h-4 w-4" />
+                        <Edit2 className="h-3.5 w-3.5" /> Edit
                       </button>
                     </td>
                   </tr>
@@ -260,10 +259,7 @@ const Payments = () => {
       {isModalOpen && selectedPayment && (
         <AddPaymentModal
           isOpen={isModalOpen}
-          onClose={() => {
-            setIsModalOpen(false);
-            setSelectedPayment(null);
-          }}
+          onClose={() => { setIsModalOpen(false); setSelectedPayment(null); }}
           onSuccess={fetchPayments}
           student={{ id: selectedPayment.studentId, name: selectedPayment.studentName }}
           initialData={selectedPayment}

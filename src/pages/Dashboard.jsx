@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
-import { Users, Calendar as CalendarIcon, DollarSign, AlertTriangle, Plus } from 'lucide-react';
+import { Users, Calendar as CalendarIcon, DollarSign, AlertTriangle, Plus, Activity, TrendingUp } from 'lucide-react';
 import StatCard from '../components/StatCard';
 import LoadingSpinner from '../components/LoadingSpinner';
 import SessionWeekTracker from '../components/SessionWeekTracker';
@@ -19,7 +19,6 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [isAddSessionModalOpen, setIsAddSessionModalOpen] = useState(false);
   
-  // Admin stats
   const [activeStudents, setActiveStudents] = useState(0);
   const [totalSessionsThisWeek, setTotalSessionsThisWeek] = useState(0);
   const [totalDueThisMonth, setTotalDueThisMonth] = useState(0);
@@ -28,7 +27,6 @@ const Dashboard = () => {
   const [paymentStatusData, setPaymentStatusData] = useState([]);
   const [recentAdminSessions, setRecentAdminSessions] = useState([]);
   
-  // Teacher stats
   const [teacherSessionsThisWeek, setTeacherSessionsThisWeek] = useState(0);
   const [teacherSessionsThisMonth, setTeacherSessionsThisMonth] = useState(0);
   const [recentTeacherSessions, setRecentTeacherSessions] = useState([]);
@@ -43,17 +41,14 @@ const Dashboard = () => {
       setLoading(true);
       try {
         if (isAdmin) {
-          // 1. Active Students
           const studentsQ = query(collection(db, 'students'), where('isActive', '==', true));
           const studentsSnap = await getDocs(studentsQ);
           setActiveStudents(studentsSnap.size);
 
-          // 2. Sessions This Week
           const sessionsWeekQ = query(collection(db, 'sessions'), where('weekStart', '==', currentWeekStart));
           const sessionsWeekSnap = await getDocs(sessionsWeekQ);
           setTotalSessionsThisWeek(sessionsWeekSnap.size);
 
-          // 3 & 4. Payment Stats
           const paymentsQ = query(
             collection(db, 'payments'),
             where('month', '==', currentMonth),
@@ -79,15 +74,12 @@ const Dashboard = () => {
           });
           setTotalDueThisMonth(dueSum);
           setStudentsWithDues(dueCount);
-
           setPaymentStatusData([
             { name: 'Paid', value: paidCount, color: '#16A34A' },
             { name: 'Partial', value: partialCount, color: '#D97706' },
             { name: 'Unpaid', value: unpaidCount, color: '#DC2626' }
           ]);
 
-          // Bar Chart: Sessions last 8 weeks
-          // We fetch all sessions for the last 8 weeks
           const eightWeeksAgoStart = getWeekStart(subWeeks(new Date(), 7));
           const allSessionsRecentQ = query(
             collection(db, 'sessions'),
@@ -95,7 +87,6 @@ const Dashboard = () => {
           );
           const allSessionsRecentSnap = await getDocs(allSessionsRecentQ);
           
-          // Initialize map with last 8 weeks
           const weeksMap = {};
           for (let i = 7; i >= 0; i--) {
             const d = subWeeks(new Date(), i);
@@ -113,16 +104,13 @@ const Dashboard = () => {
           
           setSessionsLast8Weeks(Object.values(weeksMap));
 
-          // Recent Activity Feed
           const recentQ = query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(10));
           const recentSnap = await getDocs(recentQ);
           setRecentAdminSessions(recentSnap.docs.map(d => ({ id: d.id, ...d.data() })));
           
         } else {
-          // Teacher stats
           if (!user?.uid) return;
           
-          // 1. My Sessions This Week
           const teacherWeekQ = query(
             collection(db, 'sessions'),
             where('teacherId', '==', user.uid),
@@ -131,9 +119,6 @@ const Dashboard = () => {
           const teacherWeekSnap = await getDocs(teacherWeekQ);
           setTeacherSessionsThisWeek(teacherWeekSnap.size);
 
-          // 2. My Sessions This Month
-          // Firestore doesn't have an easy way to query by month without month fields.
-          // Since we store date as Timestamp, we can query >= firstDayOfMonth and <= lastDayOfMonth
           const firstDayOfMonth = new Date(currentYear, currentMonth - 1, 1);
           const teacherMonthQ = query(
             collection(db, 'sessions'),
@@ -142,18 +127,14 @@ const Dashboard = () => {
           );
           const teacherMonthSnap = await getDocs(teacherMonthQ);
           
-          // Filter out ones that are past the end of the month
           const lastDayOfMonth = new Date(currentYear, currentMonth, 0, 23, 59, 59);
           let countMonth = 0;
           teacherMonthSnap.forEach(doc => {
-             const sessionDate = doc.data().date.toDate();
-             if (sessionDate <= lastDayOfMonth) {
-               countMonth++;
-             }
+            const sessionDate = doc.data().date.toDate();
+            if (sessionDate <= lastDayOfMonth) countMonth++;
           });
           setTeacherSessionsThisMonth(countMonth);
 
-          // Recent 10 sessions
           const recentQ = query(
             collection(db, 'sessions'),
             where('teacherId', '==', user.uid),
@@ -174,79 +155,103 @@ const Dashboard = () => {
     fetchDashboardData();
   }, [isAdmin, user, currentWeekStart, currentMonth, currentYear]);
 
-  if (loading) return <div className="flex justify-center py-12"><LoadingSpinner /></div>;
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-64">
+        <LoadingSpinner />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">
-          {isAdmin ? 'Admin Dashboard' : 'Teacher Dashboard'}
-        </h1>
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="page-header flex items-center gap-2">
+            <Activity className="w-6 h-6 text-indigo-600" />
+            {isAdmin ? 'Admin Dashboard' : 'Teacher Dashboard'}
+          </h1>
+          <p className="page-subheader">
+            {format(new Date(), 'EEEE, MMMM d, yyyy')}
+          </p>
+        </div>
         {!isAdmin && (
           <button
             onClick={() => setIsAddSessionModalOpen(true)}
-            className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+            className="btn-primary flex items-center"
           >
-            <Plus className="-ml-1 mr-2 h-5 w-5" />
+            <Plus className="w-4 h-4 mr-2" />
             Mark Session Taken
           </button>
         )}
       </div>
 
       {isAdmin ? (
-        // Admin View
         <div className="space-y-6">
-          {/* Top Row Stats */}
+          {/* Stat Cards */}
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard 
               title="Active Students" 
               value={activeStudents} 
               icon={Users} 
               iconColor="text-indigo-600" 
-              bgColor="bg-indigo-100" 
+              bgColor="bg-indigo-100"
+              borderColor="border-indigo-500"
             />
             <StatCard 
               title="Sessions This Week" 
               value={totalSessionsThisWeek} 
               icon={CalendarIcon} 
               iconColor="text-green-600" 
-              bgColor="bg-green-100" 
+              bgColor="bg-green-100"
+              borderColor="border-green-500"
             />
             <StatCard 
               title="Total Due This Month" 
-              value={`₹${totalDueThisMonth}`} 
+              value={`₹${totalDueThisMonth.toLocaleString()}`} 
               icon={DollarSign} 
               iconColor="text-red-600" 
-              bgColor="bg-red-100" 
+              bgColor="bg-red-100"
+              borderColor="border-red-500"
             />
             <StatCard 
               title="Students With Dues" 
               value={studentsWithDues} 
               icon={AlertTriangle} 
               iconColor="text-yellow-600" 
-              bgColor="bg-yellow-100" 
+              bgColor="bg-yellow-100"
+              borderColor="border-yellow-500"
             />
           </div>
 
-          {/* Charts Row */}
+          {/* Charts */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <div className="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Sessions Last 8 Weeks</h3>
+            <div className="card p-6">
+              <div className="flex items-center gap-2 mb-5">
+                <TrendingUp className="w-5 h-5 text-indigo-600" />
+                <h3 className="text-base font-semibold text-gray-900">Sessions Last 8 Weeks</h3>
+              </div>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={sessionsLast8Weeks}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="label" />
-                    <YAxis allowDecimals={false} />
-                    <RechartsTooltip />
+                  <BarChart data={sessionsLast8Weeks} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F3F4F6" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#6B7280' }} axisLine={false} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#6B7280' }} axisLine={false} tickLine={false} />
+                    <RechartsTooltip
+                      contentStyle={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '8px', fontSize: '12px' }}
+                    />
                     <Bar dataKey="sessions" fill="#4F46E5" radius={[4, 4, 0, 0]} name="Sessions" />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
             
-            <div className="bg-white p-5 rounded-lg shadow-sm border border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Payment Status (Current Month)</h3>
+            <div className="card p-6">
+              <div className="flex items-center gap-2 mb-5">
+                <DollarSign className="w-5 h-5 text-green-600" />
+                <h3 className="text-base font-semibold text-gray-900">Payment Status — {format(new Date(), 'MMMM yyyy')}</h3>
+              </div>
               <div className="h-64 w-full">
                 {paymentStatusData.reduce((acc, curr) => acc + curr.value, 0) > 0 ? (
                   <ResponsiveContainer width="100%" height="100%">
@@ -255,22 +260,25 @@ const Dashboard = () => {
                         data={paymentStatusData}
                         cx="50%"
                         cy="50%"
-                        innerRadius={60}
+                        innerRadius={55}
                         outerRadius={80}
-                        paddingAngle={5}
+                        paddingAngle={4}
                         dataKey="value"
                       >
                         {paymentStatusData.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={entry.color} />
                         ))}
                       </Pie>
-                      <RechartsTooltip />
-                      <Legend />
+                      <RechartsTooltip
+                        contentStyle={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '8px', fontSize: '12px' }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
                     </PieChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="h-full flex items-center justify-center text-gray-500">
-                    No payment records this month
+                  <div className="h-full flex flex-col items-center justify-center text-gray-400">
+                    <DollarSign className="w-12 h-12 mb-2 opacity-30" />
+                    <p className="text-sm">No payment records this month</p>
                   </div>
                 )}
               </div>
@@ -278,25 +286,31 @@ const Dashboard = () => {
           </div>
 
           {/* Recent Activity */}
-          <div className="bg-white shadow-sm rounded-lg border border-gray-200 overflow-hidden">
-            <div className="px-5 py-4 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">Recent Activity</h3>
+          <div className="card overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-2">
+              <Activity className="w-5 h-5 text-gray-400" />
+              <h3 className="text-base font-semibold text-gray-900">Recent Session Activity</h3>
             </div>
-            <div className="divide-y divide-gray-200">
+            <div className="divide-y divide-gray-50">
               {recentAdminSessions.length > 0 ? (
-                recentAdminSessions.map(session => (
-                  <div key={session.id} className="p-5 flex justify-between items-center">
+                recentAdminSessions.map((session, idx) => (
+                  <div key={session.id} className={`px-6 py-4 flex justify-between items-center ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
                     <div>
-                      <p className="text-sm font-medium text-indigo-600">{session.teacherName}</p>
-                      <p className="text-sm text-gray-500 mt-1">Logged a {session.subject} session for {session.classId}</p>
+                      <p className="text-sm font-semibold text-indigo-600">{session.teacherName}</p>
+                      <p className="text-sm text-gray-500 mt-0.5">
+                        Logged a <span className="font-medium text-gray-700">{session.subject}</span> session for <span className="font-medium text-gray-700">{session.classId}</span>
+                      </p>
                     </div>
-                    <div className="text-sm text-gray-500">
-                      {session.date ? format(session.date.toDate(), 'MMM d, yyyy') : ''}
+                    <div className="text-xs text-gray-400 bg-gray-100 px-2 py-1 rounded-md">
+                      {session.date ? format(session.date.toDate(), 'MMM d') : ''}
                     </div>
                   </div>
                 ))
               ) : (
-                <div className="p-5 text-center text-gray-500">No recent activity</div>
+                <div className="py-12 text-center">
+                  <Activity className="w-12 h-12 mx-auto text-gray-300 mb-3" />
+                  <p className="text-sm text-gray-500">No recent session activity</p>
+                </div>
               )}
             </div>
           </div>
@@ -304,27 +318,30 @@ const Dashboard = () => {
       ) : (
         // Teacher View
         <div className="space-y-6">
-          {/* Top Row Stats */}
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <StatCard 
               title="My Sessions This Week" 
               value={teacherSessionsThisWeek} 
               icon={CalendarIcon} 
               iconColor="text-indigo-600" 
-              bgColor="bg-indigo-100" 
+              bgColor="bg-indigo-100"
+              borderColor="border-indigo-500"
             />
             <StatCard 
               title="My Sessions This Month" 
               value={teacherSessionsThisMonth} 
-              icon={CalendarIcon} 
+              icon={TrendingUp} 
               iconColor="text-green-600" 
-              bgColor="bg-green-100" 
+              bgColor="bg-green-100"
+              borderColor="border-green-500"
             />
           </div>
 
-          {/* Week Overview For All Classes */}
-          <div className="bg-white shadow-sm rounded-lg border border-gray-200 p-5">
-            <h3 className="text-lg font-medium text-gray-900 mb-4">Week Overview ({format(new Date(currentWeekStart), 'MMM d, yyyy')})</h3>
+          <div className="card p-6">
+            <h3 className="text-base font-semibold text-gray-900 mb-4">
+              Week Overview —{' '}
+              <span className="text-indigo-600">{format(new Date(currentWeekStart), 'MMM d, yyyy')}</span>
+            </h3>
             <div className="space-y-4">
               {classesList.map(cls => (
                 <SessionWeekTracker key={cls} className={cls} weekStart={currentWeekStart} />
@@ -332,26 +349,29 @@ const Dashboard = () => {
             </div>
           </div>
 
-          {/* Recent Sessions */}
-          <div className="bg-white shadow-sm rounded-lg border border-gray-200 overflow-hidden">
-            <div className="px-5 py-4 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">My Recent Sessions</h3>
+          <div className="card overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-2">
+              <CalendarIcon className="w-5 h-5 text-gray-400" />
+              <h3 className="text-base font-semibold text-gray-900">My Recent Sessions</h3>
             </div>
-            <div className="divide-y divide-gray-200">
+            <div className="divide-y divide-gray-50">
               {recentTeacherSessions.length > 0 ? (
-                recentTeacherSessions.map(session => (
-                  <div key={session.id} className="p-5 flex justify-between items-center">
+                recentTeacherSessions.map((session, idx) => (
+                  <div key={session.id} className={`px-6 py-4 flex justify-between items-center ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
                     <div>
-                      <p className="text-sm font-medium text-gray-900">{session.classId}</p>
-                      <p className="text-sm text-gray-500 mt-1">{session.subject}</p>
+                      <p className="text-sm font-semibold text-gray-900">{session.classId}</p>
+                      <p className="text-sm text-gray-500 mt-0.5">{session.subject}</p>
                     </div>
-                    <div className="text-sm text-gray-500">
-                      {session.date ? format(session.date.toDate(), 'MMM d, yyyy') : ''}
+                    <div className="text-xs text-gray-400 bg-gray-100 px-2 py-1 rounded-md">
+                      {session.date ? format(session.date.toDate(), 'MMM d') : ''}
                     </div>
                   </div>
                 ))
               ) : (
-                <div className="p-5 text-center text-gray-500">No recent sessions</div>
+                <div className="py-12 text-center">
+                  <CalendarIcon className="w-12 h-12 mx-auto text-gray-300 mb-3" />
+                  <p className="text-sm text-gray-500">No recent sessions recorded</p>
+                </div>
               )}
             </div>
           </div>
@@ -362,7 +382,7 @@ const Dashboard = () => {
         <AddSessionModal 
           isOpen={isAddSessionModalOpen} 
           onClose={() => setIsAddSessionModalOpen(false)} 
-          onSuccess={() => window.location.reload()} // For simplicity, reload to fetch fresh stats
+          onSuccess={() => window.location.reload()}
         />
       )}
     </div>

@@ -1,16 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
-import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer } from 'recharts';
+import {
+  LineChart, Line, BarChart, Bar, XAxis, YAxis,
+  CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer
+} from 'recharts';
 import { format, subWeeks, subMonths, startOfMonth, endOfMonth } from 'date-fns';
 import getWeekStart from '../utils/getWeekStart';
 import LoadingSpinner from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
+import { BarChart3, TrendingUp, DollarSign, AlertTriangle } from 'lucide-react';
+
+const chartTooltipStyle = {
+  contentStyle: {
+    background: '#fff',
+    border: '1px solid #E5E7EB',
+    borderRadius: '8px',
+    fontSize: '12px',
+    boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
+  }
+};
 
 const Reports = () => {
   const [loading, setLoading] = useState(true);
-  
-  // Chart Data
   const [sessionsOverTimeData, setSessionsOverTimeData] = useState([]);
   const [teacherActivityData, setTeacherActivityData] = useState([]);
   const [revenueSummaryData, setRevenueSummaryData] = useState([]);
@@ -20,38 +32,30 @@ const Reports = () => {
     const fetchReportsData = async () => {
       setLoading(true);
       try {
-        // --- Section 1: Sessions Over Time (Last 12 weeks) ---
-        const twelveWeeksAgo = subWeeks(new Date(), 11);
-        const twelveWeeksAgoStart = getWeekStart(twelveWeeksAgo);
-        
-        const sessionsQuery = query(
-          collection(db, 'sessions'),
-          where('weekStart', '>=', twelveWeeksAgoStart)
+        // Sessions over 12 weeks
+        const twelveWeeksAgoStart = getWeekStart(subWeeks(new Date(), 11));
+        const sessionsSnap = await getDocs(
+          query(collection(db, 'sessions'), where('weekStart', '>=', twelveWeeksAgoStart))
         );
-        const sessionsSnap = await getDocs(sessionsQuery);
-        
-        // Initialize 12 weeks map
+
         const weeksMap = {};
         for (let i = 11; i >= 0; i--) {
           const wStart = getWeekStart(subWeeks(new Date(), i));
           weeksMap[wStart] = {
             name: format(new Date(wStart), 'MMM d'),
-            "Class 6": 0, "Class 7": 0, "Class 8": 0, "Class 9": 0, "Class 10": 0
+            'Class 6': 0, 'Class 7': 0, 'Class 8': 0, 'Class 9': 0, 'Class 10': 0
           };
         }
 
-        const teacherCountMap = {}; // For Section 2: Teacher Activity
+        const teacherCountMap = {};
         const currentMonthStart = startOfMonth(new Date());
         const currentMonthEnd = endOfMonth(new Date());
 
         sessionsSnap.forEach(doc => {
           const data = doc.data();
-          // Sec 1 logic
           if (weeksMap[data.weekStart] && data.classId) {
             weeksMap[data.weekStart][data.classId] = (weeksMap[data.weekStart][data.classId] || 0) + 1;
           }
-          
-          // Sec 2 logic (Current month sessions)
           const sessionDate = data.date?.toDate();
           if (sessionDate && sessionDate >= currentMonthStart && sessionDate <= currentMonthEnd) {
             const tName = data.teacherName || 'Unknown';
@@ -60,87 +64,53 @@ const Reports = () => {
         });
 
         setSessionsOverTimeData(Object.values(weeksMap));
-        
-        // --- Section 2: Teacher Activity Data ---
-        const tData = Object.keys(teacherCountMap).map(name => ({
-          name,
-          sessions: teacherCountMap[name]
-        }));
-        setTeacherActivityData(tData);
+        setTeacherActivityData(Object.keys(teacherCountMap).map(name => ({ name, sessions: teacherCountMap[name] })));
 
-        // --- Section 3: Revenue Summary (Last 6 months) ---
+        // Revenue last 6 months
         const revenueMap = {};
         for (let i = 5; i >= 0; i--) {
           const d = subMonths(new Date(), i);
-          const monthKey = `${d.getFullYear()}-${d.getMonth() + 1}`;
-          revenueMap[monthKey] = {
-            name: format(d, 'MMM yyyy'),
-            expected: 0,
-            collected: 0,
-            sortKey: d.getTime()
-          };
+          const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
+          revenueMap[key] = { name: format(d, 'MMM yyyy'), expected: 0, collected: 0, sortKey: d.getTime() };
         }
 
-        // We fetch payments from the last 6 months.
-        // Easiest is to fetch all payments and filter, as compound query with OR on year/month is complex
         const paymentsSnap = await getDocs(collection(db, 'payments'));
-        const duesCountByStudent = {}; // For Section 4
-        
+        const duesCountByStudent = {};
+
         paymentsSnap.forEach(doc => {
           const data = doc.data();
-          const monthKey = `${data.year}-${data.month}`;
-          
-          // Sec 3 logic
-          if (revenueMap[monthKey]) {
-            revenueMap[monthKey].expected += Number(data.amountDue) || 0;
-            revenueMap[monthKey].collected += Number(data.amountPaid) || 0;
+          const key = `${data.year}-${data.month}`;
+          if (revenueMap[key]) {
+            revenueMap[key].expected += Number(data.amountDue) || 0;
+            revenueMap[key].collected += Number(data.amountPaid) || 0;
           }
-
-          // Sec 4 logic (Students with dues)
           if (data.status === 'unpaid' || data.status === 'partial') {
-             if (!duesCountByStudent[data.studentId]) {
-               duesCountByStudent[data.studentId] = {
-                 studentName: data.studentName,
-                 class: data.class,
-                 count: 0
-               };
-             }
-             duesCountByStudent[data.studentId].count += 1;
+            if (!duesCountByStudent[data.studentId]) {
+              duesCountByStudent[data.studentId] = { studentName: data.studentName, class: data.class, count: 0 };
+            }
+            duesCountByStudent[data.studentId].count += 1;
           }
         });
 
-        const rData = Object.values(revenueMap).sort((a, b) => a.sortKey - b.sortKey);
-        setRevenueSummaryData(rData);
+        setRevenueSummaryData(Object.values(revenueMap).sort((a, b) => a.sortKey - b.sortKey));
 
-        // --- Section 4: Students with consecutive dues ---
-        // Just checking count >= 2 for simplicity per requirements
-        const studentsWithDuesList = Object.keys(duesCountByStudent)
-          .map(studentId => ({
-             id: studentId,
-             ...duesCountByStudent[studentId]
-          }))
+        // Students with 2+ dues months
+        const duesList = Object.keys(duesCountByStudent)
+          .map(id => ({ id, ...duesCountByStudent[id] }))
           .filter(s => s.count >= 2)
           .sort((a, b) => b.count - a.count);
 
-        // Fetch phone numbers for these students
-        if (studentsWithDuesList.length > 0) {
-          const stdQuery = query(collection(db, 'students'));
-          const stdSnap = await getDocs(stdQuery);
+        if (duesList.length > 0) {
+          const stdSnap = await getDocs(collection(db, 'students'));
           const phoneMap = {};
-          stdSnap.forEach(d => {
-             phoneMap[d.id] = d.data().phone;
-          });
-          
-          studentsWithDuesList.forEach(s => {
-             s.phone = phoneMap[s.id] || 'N/A';
-          });
+          stdSnap.forEach(d => { phoneMap[d.id] = d.data().phone; });
+          duesList.forEach(s => { s.phone = phoneMap[s.id] || 'N/A'; });
         }
 
-        setStudentsWithConsecutiveDues(studentsWithDuesList);
-
+        setStudentsWithConsecutiveDues(duesList);
       } catch (error) {
         console.error(error);
-        toast.error("Failed to load reports data.");
+        toast.error('Failed to load reports data.');
       } finally {
         setLoading(false);
       }
@@ -149,27 +119,40 @@ const Reports = () => {
     fetchReportsData();
   }, []);
 
-  if (loading) return <div className="flex justify-center py-12"><LoadingSpinner /></div>;
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-64">
+        <LoadingSpinner />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Reports</h1>
-        <p className="mt-1 text-sm text-gray-500">Comprehensive analytics for Coreminds Academy</p>
+        <h1 className="page-header flex items-center gap-2">
+          <BarChart3 className="w-6 h-6 text-indigo-600" />
+          Reports & Analytics
+        </h1>
+        <p className="page-subheader">Comprehensive insights for Coreminds Academy</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        {/* Section 1: Sessions Over Time */}
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <h3 className="text-lg font-medium text-gray-900 mb-6">Sessions Over Time (Last 12 Weeks)</h3>
-          <div className="h-80">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Sessions Over Time */}
+        <div className="card p-6">
+          <div className="flex items-center gap-2 mb-5">
+            <TrendingUp className="w-5 h-5 text-indigo-500" />
+            <h3 className="text-base font-semibold text-gray-900">Sessions Over Time (Last 12 Weeks)</h3>
+          </div>
+          <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={sessionsOverTimeData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="name" />
-                <YAxis allowDecimals={false} />
-                <RechartsTooltip />
-                <Legend />
+              <LineChart data={sessionsOverTimeData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F3F4F6" />
+                <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
+                <RechartsTooltip {...chartTooltipStyle} />
+                <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                 <Line type="monotone" dataKey="Class 6" stroke="#4F46E5" strokeWidth={2} dot={false} />
                 <Line type="monotone" dataKey="Class 7" stroke="#10B981" strokeWidth={2} dot={false} />
                 <Line type="monotone" dataKey="Class 8" stroke="#F59E0B" strokeWidth={2} dot={false} />
@@ -180,78 +163,95 @@ const Reports = () => {
           </div>
         </div>
 
-        {/* Section 2: Teacher Activity */}
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <h3 className="text-lg font-medium text-gray-900 mb-6">Teacher Activity (Current Month)</h3>
-          <div className="h-80">
+        {/* Teacher Activity */}
+        <div className="card p-6">
+          <div className="flex items-center gap-2 mb-5">
+            <BarChart3 className="w-5 h-5 text-green-500" />
+            <h3 className="text-base font-semibold text-gray-900">Teacher Activity — {format(new Date(), 'MMMM yyyy')}</h3>
+          </div>
+          <div className="h-72">
             {teacherActivityData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={teacherActivityData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="name" />
-                  <YAxis allowDecimals={false} />
-                  <RechartsTooltip />
+                <BarChart data={teacherActivityData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F3F4F6" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
+                  <RechartsTooltip {...chartTooltipStyle} />
                   <Bar dataKey="sessions" fill="#4F46E5" radius={[4, 4, 0, 0]} name="Sessions Logged" />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <div className="h-full flex items-center justify-center text-gray-500">No sessions logged this month</div>
+              <div className="h-full flex flex-col items-center justify-center text-gray-400">
+                <BarChart3 className="w-12 h-12 mb-3 opacity-30" />
+                <p className="text-sm">No sessions logged this month</p>
+              </div>
             )}
           </div>
         </div>
 
-        {/* Section 3: Revenue Summary */}
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-          <h3 className="text-lg font-medium text-gray-900 mb-6">Revenue Summary (Last 6 Months)</h3>
-          <div className="h-80">
+        {/* Revenue Summary */}
+        <div className="card p-6">
+          <div className="flex items-center gap-2 mb-5">
+            <DollarSign className="w-5 h-5 text-blue-500" />
+            <h3 className="text-base font-semibold text-gray-900">Revenue Summary (Last 6 Months)</h3>
+          </div>
+          <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={revenueSummaryData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="name" />
-                <YAxis />
-                <RechartsTooltip />
-                <Legend />
-                <Bar dataKey="expected" fill="#93C5FD" radius={[4, 4, 0, 0]} name="Expected (₹)" />
+              <BarChart data={revenueSummaryData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F3F4F6" />
+                <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
+                <RechartsTooltip {...chartTooltipStyle} formatter={(v) => `₹${Number(v).toLocaleString()}`} />
+                <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
+                <Bar dataKey="expected" fill="#BFDBFE" radius={[4, 4, 0, 0]} name="Expected (₹)" />
                 <Bar dataKey="collected" fill="#3B82F6" radius={[4, 4, 0, 0]} name="Collected (₹)" />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Section 4: Students With Consecutive Dues */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-          <div className="p-6 border-b border-gray-200">
-            <h3 className="text-lg font-medium text-gray-900">Students With Consecutive Dues (2+ Months)</h3>
+        {/* Students With Consecutive Dues */}
+        <div className="card overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-red-500" />
+            <h3 className="text-base font-semibold text-gray-900">Students With Consecutive Dues (2+ Months)</h3>
           </div>
           {studentsWithConsecutiveDues.length > 0 ? (
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Student Name</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Phone</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Months Due</th>
+              <table className="min-w-full">
+                <thead>
+                  <tr className="border-b border-gray-200">
+                    <th className="table-header">Student Name</th>
+                    <th className="table-header">Class</th>
+                    <th className="table-header hidden sm:table-cell">Phone</th>
+                    <th className="table-header text-right">Months Due</th>
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {studentsWithConsecutiveDues.map((student) => (
-                    <tr key={student.id}>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{student.studentName}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{student.class}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{student.phone}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-red-600">{student.count}</td>
+                <tbody className="divide-y divide-gray-100">
+                  {studentsWithConsecutiveDues.map((student, idx) => (
+                    <tr key={student.id} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-red-50/30'} hover:bg-red-50/50 transition-colors`}>
+                      <td className="table-cell font-medium text-gray-900">{student.studentName}</td>
+                      <td className="table-cell">
+                        <span className="badge bg-indigo-100 text-indigo-700">{student.class}</span>
+                      </td>
+                      <td className="table-cell hidden sm:table-cell text-gray-500">{student.phone}</td>
+                      <td className="table-cell text-right">
+                        <span className="badge bg-red-100 text-red-700 font-bold">{student.count} months</span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <div className="p-10 text-center text-gray-500 flex flex-col items-center">
-              <svg className="w-12 h-12 text-gray-300 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <p>No students have consecutive dues.</p>
+            <div className="py-12 text-center">
+              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <h3 className="text-sm font-semibold text-gray-900 mb-1">All clear!</h3>
+              <p className="text-sm text-gray-500">No students have consecutive dues. Great job!</p>
             </div>
           )}
         </div>
