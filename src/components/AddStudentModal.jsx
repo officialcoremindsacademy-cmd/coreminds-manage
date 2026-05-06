@@ -1,19 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import toast from 'react-hot-toast';
 import { X } from 'lucide-react';
+import useBatches from '../hooks/useBatches';
 
 const AddStudentModal = ({ isOpen, onClose, onStudentAdded }) => {
+  const { batches, loading: batchesLoading } = useBatches();
   const [formData, setFormData] = useState({
     name: '',
-    class: 'Class 6',
+    class: '',
     guardianName: '',
     phone: '',
     joiningDate: '',
     monthlyFee: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (batches.length > 0 && !formData.class) {
+      setFormData(prev => ({ ...prev, class: batches[0].name }));
+    }
+  }, [batches, formData.class]);
 
   if (!isOpen) return null;
 
@@ -70,10 +78,15 @@ const AddStudentModal = ({ isOpen, onClose, onStudentAdded }) => {
               className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
               value={formData.class}
               onChange={(e) => setFormData({ ...formData, class: e.target.value })}
+              disabled={batchesLoading}
             >
-              {['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'].map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
+              {batchesLoading ? (
+                <option>Loading batches...</option>
+              ) : (
+                batches.map(batch => (
+                  <option key={batch.id} value={batch.name}>{batch.name}</option>
+                ))
+              )}
             </select>
           </div>
           <div>

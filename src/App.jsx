@@ -10,6 +10,7 @@ import StudentDetail from './pages/StudentDetail';
 import Sessions from './pages/Sessions';
 import Payments from './pages/Payments';
 import Reports from './pages/Reports';
+import Batches from './pages/Batches';
 import { Toaster } from 'react-hot-toast';
 
 function App() {
@@ -34,6 +35,11 @@ function App() {
           <Route path="reports" element={
             <ProtectedRoute adminOnly>
               <Reports />
+            </ProtectedRoute>
+          } />
+          <Route path="batches" element={
+            <ProtectedRoute adminOnly>
+              <Batches />
             </ProtectedRoute>
           } />
         </Route>

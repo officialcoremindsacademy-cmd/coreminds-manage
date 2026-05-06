@@ -12,7 +12,8 @@ import {
   LogOut,
   Menu,
   X,
-  BookOpen
+  BookOpen,
+  Layers
 } from 'lucide-react';
 
 const Layout = () => {
@@ -37,6 +38,7 @@ const Layout = () => {
     { name: 'Sessions', path: '/sessions', icon: CalendarCheck, show: true },
     { name: 'Payments', path: '/payments', icon: CreditCard, show: isAdmin },
     { name: 'Reports', path: '/reports', icon: BarChart3, show: isAdmin },
+    { name: 'Batches', path: '/batches', icon: Layers, show: isAdmin },
   ];
 
   const initials = userProfile?.name

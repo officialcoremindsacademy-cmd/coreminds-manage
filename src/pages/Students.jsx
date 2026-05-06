@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../firebase';
 import useAuth from '../hooks/useAuth';
+import useBatches from '../hooks/useBatches';
 import LoadingSpinner from '../components/LoadingSpinner';
 import AddStudentModal from '../components/AddStudentModal';
 import { Link } from 'react-router-dom';
@@ -12,6 +13,7 @@ import { format } from 'date-fns';
 const Students = () => {
   const { userProfile } = useAuth();
   const isAdmin = userProfile?.role === 'admin';
+  const { batches } = useBatches();
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,7 +69,7 @@ const Students = () => {
           {(isAdmin || !userProfile?.assignedClass) && (
             <select className="input-field sm:w-44" value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
               <option value="All">All Classes</option>
-              {['Class 6','Class 7','Class 8','Class 9','Class 10'].map(c => <option key={c} value={c}>{c}</option>)}
+              {batches.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
             </select>
           )}
         </div>

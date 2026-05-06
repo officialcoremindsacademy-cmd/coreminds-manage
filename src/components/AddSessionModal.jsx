@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import useAuth from '../hooks/useAuth';
+import useBatches from '../hooks/useBatches';
 import getWeekStart from '../utils/getWeekStart';
 import toast from 'react-hot-toast';
 import { X } from 'lucide-react';
 
 const AddSessionModal = ({ isOpen, onClose, onSessionAdded }) => {
   const { user, userProfile } = useAuth();
+  const { batches, batchesLoading } = useBatches();
   const [formData, setFormData] = useState({
     classId: '',
     subject: '',
@@ -70,9 +72,15 @@ const AddSessionModal = ({ isOpen, onClose, onSessionAdded }) => {
               onChange={(e) => setFormData({ ...formData, classId: e.target.value })}
             >
               <option value="" disabled>Select a class</option>
-              {['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'].map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
+              {batchesLoading ? (
+                <option disabled>Loading batches...</option>
+              ) : batches.length === 0 ? (
+                <option disabled>No batches configured</option>
+              ) : (
+                batches.map(b => (
+                  <option key={b.id} value={b.name}>{b.name}</option>
+                ))
+              )}
             </select>
           </div>
           <div>

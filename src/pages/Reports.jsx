@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
+import useBatches from '../hooks/useBatches';
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis,
   CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer
@@ -10,6 +11,8 @@ import getWeekStart from '../utils/getWeekStart';
 import LoadingSpinner from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
 import { BarChart3, TrendingUp, DollarSign, AlertTriangle } from 'lucide-react';
+
+const BATCH_COLORS = ['#4F46E5','#10B981','#F59E0B','#EF4444','#8B5CF6','#06B6D4','#F97316','#EC4899'];
 
 const chartTooltipStyle = {
   contentStyle: {
@@ -22,6 +25,7 @@ const chartTooltipStyle = {
 };
 
 const Reports = () => {
+  const { batches } = useBatches();
   const [loading, setLoading] = useState(true);
   const [sessionsOverTimeData, setSessionsOverTimeData] = useState([]);
   const [teacherActivityData, setTeacherActivityData] = useState([]);
@@ -38,13 +42,13 @@ const Reports = () => {
           query(collection(db, 'sessions'), where('weekStart', '>=', twelveWeeksAgoStart))
         );
 
+        const batchNames = batches.map(b => b.name);
         const weeksMap = {};
         for (let i = 11; i >= 0; i--) {
           const wStart = getWeekStart(subWeeks(new Date(), i));
-          weeksMap[wStart] = {
-            name: format(new Date(wStart), 'MMM d'),
-            'Class 6': 0, 'Class 7': 0, 'Class 8': 0, 'Class 9': 0, 'Class 10': 0
-          };
+          const entry = { name: format(new Date(wStart), 'MMM d') };
+          batchNames.forEach(n => { entry[n] = 0; });
+          weeksMap[wStart] = entry;
         }
 
         const teacherCountMap = {};
@@ -153,11 +157,16 @@ const Reports = () => {
                 <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
                 <RechartsTooltip {...chartTooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                <Line type="monotone" dataKey="Class 6" stroke="#4F46E5" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="Class 7" stroke="#10B981" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="Class 8" stroke="#F59E0B" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="Class 9" stroke="#EF4444" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="Class 10" stroke="#8B5CF6" strokeWidth={2} dot={false} />
+                {batches.map((b, i) => (
+                  <Line
+                    key={b.id}
+                    type="monotone"
+                    dataKey={b.name}
+                    stroke={BATCH_COLORS[i % BATCH_COLORS.length]}
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                ))}
               </LineChart>
             </ResponsiveContainer>
           </div>

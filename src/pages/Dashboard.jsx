@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
+import useBatches from '../hooks/useBatches';
 import { Users, Calendar as CalendarIcon, DollarSign, AlertTriangle, Plus, Activity, TrendingUp } from 'lucide-react';
 import StatCard from '../components/StatCard';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -15,7 +16,7 @@ import toast from 'react-hot-toast';
 const Dashboard = () => {
   const { userProfile, user } = useAuth();
   const isAdmin = userProfile?.role === 'admin';
-  
+  const { batches } = useBatches();
   const [loading, setLoading] = useState(true);
   const [isAddSessionModalOpen, setIsAddSessionModalOpen] = useState(false);
   
@@ -34,7 +35,6 @@ const Dashboard = () => {
   const currentWeekStart = getWeekStart(new Date());
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
-  const classesList = ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10"];
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -343,9 +343,13 @@ const Dashboard = () => {
               <span className="text-indigo-600">{format(new Date(currentWeekStart), 'MMM d, yyyy')}</span>
             </h3>
             <div className="space-y-4">
-              {classesList.map(cls => (
-                <SessionWeekTracker key={cls} className={cls} weekStart={currentWeekStart} />
-              ))}
+              {batches.length === 0 ? (
+                <p className="text-sm text-gray-400 text-center py-4">No batches configured. Add batches from the Batches page.</p>
+              ) : (
+                batches.map(b => (
+                  <SessionWeekTracker key={b.id} className={b.name} weekStart={currentWeekStart} />
+                ))
+              )}
             </div>
           </div>
 

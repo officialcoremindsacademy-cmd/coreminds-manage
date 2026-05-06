@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { Calendar, DollarSign, AlertCircle, RefreshCw, Edit2, CreditCard } from 'lucide-react';
 import LoadingSpinner from '../components/LoadingSpinner';
 import AddPaymentModal from '../components/AddPaymentModal';
+import useBatches from '../hooks/useBatches';
 
 const months = [
   { value: 1, label: 'January' }, { value: 2, label: 'February' },
@@ -38,8 +39,10 @@ const Payments = () => {
   const [payments, setPayments] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedBatch, setSelectedBatch] = useState('All Batches');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState(null);
+  const { batches } = useBatches();
 
   const fetchPayments = async () => {
     setLoading(true);
@@ -109,6 +112,10 @@ const Payments = () => {
     }
   };
 
+  const filteredPayments = selectedBatch === 'All Batches'
+    ? payments
+    : payments.filter(p => p.class === selectedBatch);
+
   const getRowBg = (status) => {
     if (status === 'paid') return 'bg-green-50/40';
     if (status === 'partial') return 'bg-yellow-50/40';
@@ -116,7 +123,7 @@ const Payments = () => {
     return 'bg-white';
   };
 
-  const summary = payments.reduce(
+  const summary = filteredPayments.reduce(
     (acc, p) => {
       acc.expected += Number(p.amountDue);
       acc.collected += Number(p.amountPaid);
@@ -137,7 +144,7 @@ const Payments = () => {
             <CreditCard className="w-6 h-6 text-indigo-600" />
             Payments
           </h1>
-          <p className="page-subheader">{selectedMonthLabel} {selectedYear} — {payments.length} records</p>
+          <p className="page-subheader">{selectedMonthLabel} {selectedYear} — {filteredPayments.length} records {selectedBatch !== 'All Batches' && `(${selectedBatch})`}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -154,6 +161,14 @@ const Payments = () => {
             onChange={(e) => setSelectedYear(Number(e.target.value))}
             className="input-field w-24"
           />
+          <select
+            value={selectedBatch}
+            onChange={(e) => setSelectedBatch(e.target.value)}
+            className="input-field w-auto"
+          >
+            <option value="All Batches">All Batches</option>
+            {batches.map(b => <option key={b.id} value={b.name}>{b.name}</option>)}
+          </select>
           <button
             onClick={handleGenerateRecords}
             disabled={generating}
@@ -227,7 +242,7 @@ const Payments = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {payments.map((payment) => (
+                {filteredPayments.map((payment) => (
                   <tr key={payment.id} className={`${getRowBg(payment.status)} hover:brightness-95 transition-all`}>
                     <td className="table-cell font-medium text-gray-900">{payment.studentName}</td>
                     <td className="table-cell">
