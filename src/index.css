@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+body {
+  background-color: #F9FAFB;
+  color: #111827;
+  font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+/* Base styles for cards */
+.card {
+  background-color: #FFFFFF;
+  border-radius: 0.75rem; /* xl */
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); /* shadow-sm */
+  border: 1px solid #E5E7EB; /* border-gray-200 */
+}
