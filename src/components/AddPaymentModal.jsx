@@ -4,7 +4,7 @@ import { db } from '../firebase';
 import toast from 'react-hot-toast';
 import { X } from 'lucide-react';
 
-const AddPaymentModal = ({ isOpen, onClose, student, paymentToEdit = null, onPaymentSaved }) => {
+const AddPaymentModal = ({ isOpen, onClose, student, paymentToEdit = null, onSuccess }) => {
   const [formData, setFormData] = useState({
     month: new Date().getMonth() + 1,
     year: new Date().getFullYear(),
@@ -67,7 +67,7 @@ const AddPaymentModal = ({ isOpen, onClose, student, paymentToEdit = null, onPay
         await addDoc(collection(db, 'payments'), paymentData);
         toast.success('Payment recorded!');
       }
-      onPaymentSaved();
+      if (onSuccess) onSuccess();
       onClose();
     } catch (error) {
       console.error(error);

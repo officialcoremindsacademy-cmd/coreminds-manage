@@ -41,112 +41,157 @@ const Dashboard = () => {
       setLoading(true);
       try {
         if (isAdmin) {
-          const studentsQ = query(collection(db, 'students'), where('isActive', '==', true));
-          const studentsSnap = await getDocs(studentsQ);
-          setActiveStudents(studentsSnap.size);
-
-          const sessionsWeekQ = query(collection(db, 'sessions'), where('weekStart', '==', currentWeekStart));
-          const sessionsWeekSnap = await getDocs(sessionsWeekQ);
-          setTotalSessionsThisWeek(sessionsWeekSnap.size);
-
-          const paymentsQ = query(
-            collection(db, 'payments'),
-            where('month', '==', currentMonth),
-            where('year', '==', currentYear)
-          );
-          const paymentsSnap = await getDocs(paymentsQ);
-          
-          let dueSum = 0;
-          let dueCount = 0;
-          let paidCount = 0;
-          let partialCount = 0;
-          let unpaidCount = 0;
-
-          paymentsSnap.forEach(doc => {
-            const data = doc.data();
-            if (data.status !== 'paid') {
-              dueSum += (Number(data.amountDue) - Number(data.amountPaid));
-              dueCount++;
-            }
-            if (data.status === 'paid') paidCount++;
-            if (data.status === 'partial') partialCount++;
-            if (data.status === 'unpaid') unpaidCount++;
-          });
-          setTotalDueThisMonth(dueSum);
-          setStudentsWithDues(dueCount);
-          setPaymentStatusData([
-            { name: 'Paid', value: paidCount, color: '#16A34A' },
-            { name: 'Partial', value: partialCount, color: '#D97706' },
-            { name: 'Unpaid', value: unpaidCount, color: '#DC2626' }
-          ]);
-
-          const eightWeeksAgoStart = getWeekStart(subWeeks(new Date(), 7));
-          const allSessionsRecentQ = query(
-            collection(db, 'sessions'),
-            where('weekStart', '>=', eightWeeksAgoStart)
-          );
-          const allSessionsRecentSnap = await getDocs(allSessionsRecentQ);
-          
-          const weeksMap = {};
-          for (let i = 7; i >= 0; i--) {
-            const d = subWeeks(new Date(), i);
-            const wStart = getWeekStart(d);
-            const label = format(new Date(wStart), 'MMM d');
-            weeksMap[wStart] = { label, sessions: 0 };
+          // Query 1: Active Students
+          try {
+            const studentsQ = query(collection(db, 'students'), where('isActive', '==', true));
+            const studentsSnap = await getDocs(studentsQ);
+            setActiveStudents(studentsSnap.size);
+          } catch (error) {
+            console.error('Failed to load students:', error);
+            toast.error('Failed to load students');
           }
-          
-          allSessionsRecentSnap.forEach(doc => {
-            const ws = doc.data().weekStart;
-            if (weeksMap[ws]) {
-              weeksMap[ws].sessions++;
-            }
-          });
-          
-          setSessionsLast8Weeks(Object.values(weeksMap));
 
-          const recentQ = query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(10));
-          const recentSnap = await getDocs(recentQ);
-          setRecentAdminSessions(recentSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+          // Query 2: Sessions This Week
+          try {
+            const sessionsWeekQ = query(collection(db, 'sessions'), where('weekStart', '==', currentWeekStart));
+            const sessionsWeekSnap = await getDocs(sessionsWeekQ);
+            setTotalSessionsThisWeek(sessionsWeekSnap.size);
+          } catch (error) {
+            console.error('Failed to load sessions this week:', error);
+            toast.error('Failed to load sessions this week');
+          }
+
+          // Query 3: Payments - simplified query (year and month only)
+          try {
+            const paymentsQ = query(
+              collection(db, 'payments'),
+              where('year', '==', currentYear),
+              where('month', '==', currentMonth)
+            );
+            const paymentsSnap = await getDocs(paymentsQ);
+            
+            let dueSum = 0;
+            let dueCount = 0;
+            let paidCount = 0;
+            let partialCount = 0;
+            let unpaidCount = 0;
+
+            paymentsSnap.forEach(doc => {
+              const data = doc.data();
+              if (data.status !== 'paid') {
+                dueSum += (Number(data.amountDue) - Number(data.amountPaid));
+                dueCount++;
+              }
+              if (data.status === 'paid') paidCount++;
+              if (data.status === 'partial') partialCount++;
+              if (data.status === 'unpaid') unpaidCount++;
+            });
+            setTotalDueThisMonth(dueSum);
+            setStudentsWithDues(dueCount);
+            setPaymentStatusData([
+              { name: 'Paid', value: paidCount, color: '#16A34A' },
+              { name: 'Partial', value: partialCount, color: '#D97706' },
+              { name: 'Unpaid', value: unpaidCount, color: '#DC2626' }
+            ]);
+          } catch (error) {
+            console.error('Failed to load payments:', error);
+            toast.error('Failed to load payments');
+          }
+
+          // Query 4: Sessions Last 8 Weeks
+          try {
+            const eightWeeksAgoStart = getWeekStart(subWeeks(new Date(), 7));
+            const allSessionsRecentQ = query(
+              collection(db, 'sessions'),
+              where('weekStart', '>=', eightWeeksAgoStart)
+            );
+            const allSessionsRecentSnap = await getDocs(allSessionsRecentQ);
+            
+            const weeksMap = {};
+            for (let i = 7; i >= 0; i--) {
+              const d = subWeeks(new Date(), i);
+              const wStart = getWeekStart(d);
+              const label = format(new Date(wStart), 'MMM d');
+              weeksMap[wStart] = { label, sessions: 0 };
+            }
+            
+            allSessionsRecentSnap.forEach(doc => {
+              const ws = doc.data().weekStart;
+              if (weeksMap[ws]) {
+                weeksMap[ws].sessions++;
+              }
+            });
+            
+            setSessionsLast8Weeks(Object.values(weeksMap));
+          } catch (error) {
+            console.error('Failed to load recent sessions:', error);
+            toast.error('Failed to load recent sessions');
+          }
+
+          // Query 5: Recent Sessions
+          try {
+            const recentQ = query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(10));
+            const recentSnap = await getDocs(recentQ);
+            setRecentAdminSessions(recentSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+          } catch (error) {
+            console.error('Failed to load recent activity:', error);
+            toast.error('Failed to load recent activity');
+          }
           
         } else {
           if (!user?.uid) return;
           
-          const teacherWeekQ = query(
-            collection(db, 'sessions'),
-            where('teacherId', '==', user.uid),
-            where('weekStart', '==', currentWeekStart)
-          );
-          const teacherWeekSnap = await getDocs(teacherWeekQ);
-          setTeacherSessionsThisWeek(teacherWeekSnap.size);
+          // Query 1: Teacher Sessions This Week
+          try {
+            const teacherWeekQ = query(
+              collection(db, 'sessions'),
+              where('teacherId', '==', user.uid),
+              where('weekStart', '==', currentWeekStart)
+            );
+            const teacherWeekSnap = await getDocs(teacherWeekQ);
+            setTeacherSessionsThisWeek(teacherWeekSnap.size);
+          } catch (error) {
+            console.error('Failed to load teacher sessions this week:', error);
+            toast.error('Failed to load sessions');
+          }
 
-          const firstDayOfMonth = new Date(currentYear, currentMonth - 1, 1);
-          const teacherMonthQ = query(
-            collection(db, 'sessions'),
-            where('teacherId', '==', user.uid),
-            where('date', '>=', firstDayOfMonth)
-          );
-          const teacherMonthSnap = await getDocs(teacherMonthQ);
-          
-          const lastDayOfMonth = new Date(currentYear, currentMonth, 0, 23, 59, 59);
-          let countMonth = 0;
-          teacherMonthSnap.forEach(doc => {
-            const sessionDate = doc.data().date.toDate();
-            if (sessionDate <= lastDayOfMonth) countMonth++;
-          });
-          setTeacherSessionsThisMonth(countMonth);
+          // Query 2: Teacher Sessions This Month
+          try {
+            const firstDayOfMonth = new Date(currentYear, currentMonth - 1, 1);
+            const teacherMonthQ = query(
+              collection(db, 'sessions'),
+              where('teacherId', '==', user.uid),
+              where('date', '>=', firstDayOfMonth)
+            );
+            const teacherMonthSnap = await getDocs(teacherMonthQ);
+            
+            const lastDayOfMonth = new Date(currentYear, currentMonth, 0, 23, 59, 59);
+            let countMonth = 0;
+            teacherMonthSnap.forEach(doc => {
+              const sessionDate = doc.data().date.toDate();
+              if (sessionDate <= lastDayOfMonth) countMonth++;
+            });
+            setTeacherSessionsThisMonth(countMonth);
+          } catch (error) {
+            console.error('Failed to load teacher sessions this month:', error);
+            toast.error('Failed to load monthly sessions');
+          }
 
-          const recentQ = query(
-            collection(db, 'sessions'),
-            where('teacherId', '==', user.uid),
-            orderBy('createdAt', 'desc'),
-            limit(10)
-          );
-          const recentSnap = await getDocs(recentQ);
-          setRecentTeacherSessions(recentSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+          // Query 3: Teacher Recent Sessions
+          try {
+            const recentQ = query(
+              collection(db, 'sessions'),
+              where('teacherId', '==', user.uid),
+              orderBy('createdAt', 'desc'),
+              limit(10)
+            );
+            const recentSnap = await getDocs(recentQ);
+            setRecentTeacherSessions(recentSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+          } catch (error) {
+            console.error('Failed to load recent teacher sessions:', error);
+            toast.error('Failed to load recent sessions');
+          }
         }
-      } catch (error) {
-        console.error(error);
-        toast.error("Error loading dashboard data");
       } finally {
         setLoading(false);
       }
@@ -233,17 +278,24 @@ const Dashboard = () => {
                 <h3 className="text-base font-semibold text-gray-900">Sessions Last 8 Weeks</h3>
               </div>
               <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={sessionsLast8Weeks} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F3F4F6" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#6B7280' }} axisLine={false} tickLine={false} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#6B7280' }} axisLine={false} tickLine={false} />
-                    <RechartsTooltip
-                      contentStyle={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '8px', fontSize: '12px' }}
-                    />
-                    <Bar dataKey="sessions" fill="#4F46E5" radius={[4, 4, 0, 0]} name="Sessions" />
-                  </BarChart>
-                </ResponsiveContainer>
+                {sessionsLast8Weeks.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={sessionsLast8Weeks} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F3F4F6" />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#6B7280' }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#6B7280' }} axisLine={false} tickLine={false} />
+                      <RechartsTooltip
+                        contentStyle={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '8px', fontSize: '12px' }}
+                      />
+                      <Bar dataKey="sessions" fill="#4F46E5" radius={[4, 4, 0, 0]} name="Sessions" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex flex-col items-center justify-center text-gray-400">
+                    <CalendarIcon className="w-12 h-12 mb-2 opacity-30" />
+                    <p className="text-sm">No session data available</p>
+                  </div>
+                )}
               </div>
             </div>
             
