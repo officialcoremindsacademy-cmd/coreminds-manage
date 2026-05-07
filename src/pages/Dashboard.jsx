@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
+import { collection, query, where, getDocs, orderBy, limit, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import useBatches from '../hooks/useBatches';
@@ -31,6 +31,21 @@ const Dashboard = () => {
   const [teacherSessionsThisWeek, setTeacherSessionsThisWeek] = useState(0);
   const [teacherSessionsThisMonth, setTeacherSessionsThisMonth] = useState(0);
   const [recentTeacherSessions, setRecentTeacherSessions] = useState([]);
+
+  const handleAddSession = async (sessionData) => {
+    try {
+      await addDoc(collection(db, 'sessions'), {
+        ...sessionData,
+        teacherId: user.uid,
+        teacherName: userProfile.name,
+        createdAt: serverTimestamp(),
+      });
+      toast.success('Session logged successfully');
+    } catch (error) {
+      console.error(error);
+      toast.error('Unable to log session. Please try again.');
+    }
+  };
 
   const currentWeekStart = getWeekStart(new Date());
   const currentMonth = new Date().getMonth() + 1;
@@ -438,7 +453,7 @@ const Dashboard = () => {
         <AddSessionModal 
           isOpen={isAddSessionModalOpen} 
           onClose={() => setIsAddSessionModalOpen(false)} 
-          onSuccess={() => window.location.reload()}
+          onSubmit={handleAddSession}
         />
       )}
     </div>

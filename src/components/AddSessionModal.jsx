@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../firebase';
-import useAuth from '../hooks/useAuth';
+import { Timestamp } from 'firebase/firestore';
 import useBatches from '../hooks/useBatches';
 import getWeekStart from '../utils/getWeekStart';
 import toast from 'react-hot-toast';
 import { X } from 'lucide-react';
 
-const AddSessionModal = ({ isOpen, onClose, onSessionAdded }) => {
-  const { user, userProfile } = useAuth();
+const AddSessionModal = ({ isOpen, onClose, onSubmit }) => {
   const { batches, batchesLoading } = useBatches();
   const [formData, setFormData] = useState({
     classId: '',
@@ -26,24 +23,25 @@ const AddSessionModal = ({ isOpen, onClose, onSessionAdded }) => {
       toast.error('Class and Subject are required');
       return;
     }
+
+    if (typeof onSubmit !== 'function') {
+      console.error('onSubmit prop is not a function');
+      toast.error('Unable to log session. Please try again.');
+      return;
+    }
     
     setIsSubmitting(true);
     try {
       const sessionDate = new Date(formData.date);
       const sessionData = {
         classId: formData.classId,
-        teacherId: user.uid,
-        teacherName: userProfile.name,
         subject: formData.subject,
-        date: sessionDate,
+        date: Timestamp.fromDate(sessionDate),
         weekStart: getWeekStart(sessionDate),
-        notes: formData.notes,
-        createdAt: serverTimestamp()
+        notes: formData.notes || '',
       };
 
-      await addDoc(collection(db, 'sessions'), sessionData);
-      toast.success('Session logged successfully!');
-      onSessionAdded();
+      await onSubmit(sessionData);
       onClose();
     } catch (error) {
       console.error(error);

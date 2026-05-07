@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, getDocs, orderBy, deleteDoc, doc, where } from 'firebase/firestore';
+import { collection, query, getDocs, orderBy, deleteDoc, doc, where, serverTimestamp, addDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import useAuth from '../hooks/useAuth';
 import useBatches from '../hooks/useBatches';
@@ -11,7 +11,7 @@ import toast from 'react-hot-toast';
 import { format, subDays, addDays } from 'date-fns';
 
 const Sessions = () => {
-  const { userProfile } = useAuth();
+  const { user, userProfile } = useAuth();
   const isAdmin = userProfile?.role === 'admin';
   const { batches } = useBatches();
   const [sessions, setSessions] = useState([]);
@@ -48,6 +48,22 @@ const Sessions = () => {
         console.error(error);
         toast.error('Failed to delete session');
       }
+    }
+  };
+
+  const handleAddSession = async (sessionData) => {
+    try {
+      await addDoc(collection(db, 'sessions'), {
+        ...sessionData,
+        teacherId: user.uid,
+        teacherName: userProfile.name,
+        createdAt: serverTimestamp(),
+      });
+      toast.success('Session logged successfully');
+      fetchSessions();
+    } catch (error) {
+      console.error(error);
+      toast.error('Unable to log session. Please try again.');
     }
   };
 
@@ -168,7 +184,7 @@ const Sessions = () => {
         )}
       </div>
 
-      <AddSessionModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onSessionAdded={fetchSessions} />
+      <AddSessionModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onSubmit={handleAddSession} />
     </div>
   );
 };
