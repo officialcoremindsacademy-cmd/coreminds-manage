@@ -80,11 +80,12 @@ const Payments = () => {
       studentsSnapshot.forEach((studentDoc) => {
         if (!existingIds.has(studentDoc.id)) {
           const data = studentDoc.data();
+          const studentClass = data.class || data.batch || data.batchName || '';
           const ref = doc(collection(db, 'payments'));
           batch.set(ref, {
             studentId: studentDoc.id,
-            studentName: data.name,
-            class: data.class,
+            studentName: data.name || '',
+            class: studentClass,
             month: selectedMonth,
             year: selectedYear,
             amountDue: Number(data.monthlyFee) || 0,
@@ -276,8 +277,8 @@ const Payments = () => {
           isOpen={isModalOpen}
           onClose={() => { setIsModalOpen(false); setSelectedPayment(null); }}
           onSuccess={fetchPayments}
-          student={{ id: selectedPayment.studentId, name: selectedPayment.studentName }}
-          initialData={selectedPayment}
+          student={{ id: selectedPayment.studentId, name: selectedPayment.studentName, class: selectedPayment.class }}
+          paymentToEdit={selectedPayment}
         />
       )}
     </div>

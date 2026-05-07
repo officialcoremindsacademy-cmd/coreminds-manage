@@ -47,14 +47,16 @@ const AddPaymentModal = ({ isOpen, onClose, student, paymentToEdit = null, onSuc
       if (amountPaid >= amountDue) status = 'paid';
       else if (amountPaid > 0) status = 'partial';
 
+      const paymentClass = paymentToEdit?.class || student?.class || '';
+
       const paymentData = {
-        studentId: student.id,
-        studentName: student.name,
-        class: student.class,
+        studentId: student?.id || '',
+        studentName: student?.name || '',
+        class: paymentClass,
         month: Number(formData.month),
         year: Number(formData.year),
-        amountDue,
-        amountPaid,
+        amountDue: amountDue || 0,
+        amountPaid: amountPaid || 0,
         status,
         paidOn: formData.paidOn ? new Date(formData.paidOn) : null
       };
